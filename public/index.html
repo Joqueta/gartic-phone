@@ -4,11 +4,28 @@
 <head>
   <meta charset="UTF-8">
   <title>Gartic WS</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
   <h1>Gartic WS</h1>
-  <p>Le serveur tourne. Interface en cours de développement.</p>
+  <p id="error" class="error hidden"></p>
+
+  <section id="screen-pseudo">
+    <h2>Pseudo</h2>
+    <form id="join-form">
+      <input id="pseudo" type="text" maxlength="20" placeholder="Ton pseudo">
+      <button type="submit">Rejoindre</button>
+    </form>
+  </section>
+
+  <section id="screen-lobby" class="hidden">
+    <h2>Lobby</h2>
+    <ul id="players"></ul>
+    <button id="leave-button" type="button">Quitter</button>
+  </section>
+
+  <script src="app.js"></script>
 </body>
 
 </html>
