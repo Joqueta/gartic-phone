@@ -2,6 +2,7 @@ const { randomUUID } = require("crypto");
 const { CLIENT, SERVER, send, sendError } = require("./protocol");
 
 const PSEUDO_MAX_LENGTH = 20;
+const MIN_PLAYERS = 2;
 
 const PHASE = {
   LOBBY: "lobby",
@@ -13,6 +14,7 @@ class Room {
   constructor() {
     this.players = new Map();
     this.phase = PHASE.LOBBY;
+    this.order = [];
   }
 
   handleMessage(ws, type, payload) {
@@ -26,6 +28,8 @@ class Room {
     }
 
     switch (type) {
+      case CLIENT.READY:
+        return this.setReady(player, payload);
       default:
         return sendError(ws, `Type de message inconnu : ${type}`);
     }
@@ -38,6 +42,8 @@ class Room {
     this.players.delete(player.id);
     console.log(`[room] ${player.pseudo} est parti (${this.players.size} joueur(s))`);
     this.broadcastLobbyState();
+
+    this.tryStartGame();
   }
 
   join(ws, payload) {
@@ -71,6 +77,44 @@ class Room {
     console.log(`[room] ${pseudo} a rejoint (${this.players.size} joueur(s))`);
     send(ws, SERVER.WELCOME, { playerId: player.id });
     this.broadcastLobbyState();
+  }
+
+  setReady(player, payload) {
+    if (this.phase !== PHASE.LOBBY) {
+      return sendError(player.ws, "La partie a déjà commencé.");
+    }
+    if (typeof payload.ready !== "boolean") {
+      return sendError(player.ws, "Le champ ready doit être true ou false.");
+    }
+
+    player.ready = payload.ready;
+    console.log(`[room] ${player.pseudo} est ${player.ready ? "prêt" : "pas prêt"}`);
+    this.broadcastLobbyState();
+    this.tryStartGame();
+  }
+
+  tryStartGame() {
+    if (this.phase !== PHASE.LOBBY) return;
+
+    const active = this.activePlayers();
+    if (active.length < MIN_PLAYERS) return;
+    if (!active.every((p) => p.ready)) return;
+
+    this.startGame(active);
+  }
+
+  startGame(active) {
+    this.phase = PHASE.PLAYING;
+    this.order = shuffle(active.map((p) => p.id));
+
+    const names = this.order.map((id) => this.players.get(id).pseudo).join(", ");
+    console.log(`[room] la partie démarre avec ${names}`);
+    this.broadcastLobbyState();
+
+  }
+
+  activePlayers() {
+    return [...this.players.values()].filter((p) => p.connected && !p.waiting);
   }
 
   getPlayer(ws) {
@@ -107,6 +151,15 @@ class Room {
       players: this.publicPlayers(),
     });
   }
+}
+
+function shuffle(list) {
+  const result = [...list];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
 }
 
 module.exports = { Room, PHASE };
